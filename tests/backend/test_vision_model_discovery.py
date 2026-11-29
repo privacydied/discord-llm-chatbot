@@ -208,6 +208,18 @@ async def test_cache_file_cannot_inject_paid_model(tmp_path, monkeypatch):
     assert disc.get_cached_free_vision_models() == ["vendor/good-vl:free"]
 
 
+def test_stale_cache_is_reranked_with_current_size_heuristic(tmp_path, monkeypatch):
+    """A cache from an older release must not keep a nano model at the head. [REH][IV]"""
+    cache = tmp_path / "models.json"
+    stale = [
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "google/gemma-4-26b-a4b-it:free",
+    ]
+    cache.write_text(json.dumps({"models": stale, "fetched_at": 9e18}))
+    disc._reset_for_tests()
+    assert disc.get_cached_free_vision_models() == list(reversed(stale))
+
+
 def test_ladder_drops_paid_tail_models(monkeypatch):
     from bot.enhanced_retry import EnhancedRetryManager
 

@@ -54,3 +54,11 @@ def test_param_tier_unknown_sits_between_midsize_and_small():
     assert mid < unknown < small
     assert unknown == UNKNOWN_TIER
     assert small == SMALLEST_TIER
+
+
+def test_nano_variant_with_size_hint_ranks_as_small():
+    """Nano variants must not lead the VL ladder even with a 30B slug. [REH][IV]"""
+    nano = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+    assert extract_param_billions(nano) == 30.0
+    assert param_tier(nano) == SMALLEST_TIER
+    assert param_tier("google/gemma-4-26b-a4b-it:free") < param_tier(nano)

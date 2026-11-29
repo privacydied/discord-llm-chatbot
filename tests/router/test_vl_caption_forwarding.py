@@ -64,3 +64,71 @@ async def test_no_caption_keeps_generic_vl_prompt(monkeypatch) -> None:
     await router._unified_vl_to_text_pipeline(["/tmp/x.jpg"], "", "Thoughts?")
 
     assert vl_prompts == ["GENERIC VL PROMPT"]
+
+
+def test_tweet_intent_still_forwards_caption() -> None:
+    """A tweet screenshot caption is usually the request to read the post. [REH][IV]"""
+    prompt = Router._vl_prompt_with_caption("BASE", "what does the post say?", "tweet")
+    assert "what does the post say?" in prompt
+
+
+def test_perception_prompt_leads_with_text_transcription() -> None:
+    prompt = Router._perception_vl_prompt("this true nigga")
+    assert prompt.startswith("PERCEPTION MODE - TEXT FIRST.")
+    assert "transcribe the main body text in full" in prompt
+    assert "this true nigga" in prompt
+
+
+@pytest.mark.asyncio
+async def test_perception_notes_keep_full_transcription(monkeypatch) -> None:
+    """Silent perception must send a transcription prompt, not the bare caption.
+
+    The old flow passed the Discord caption as the whole VL user prompt and
+    then kept only the first five lines, so a tweet screenshot lost its body.
+    """
+    import bot.modality as modality_mod
+    import bot.router as router_mod
+    from bot.utils import file_utils
+
+    captured: dict[str, str] = {}
+    body = "Body line that must survive perception sanitization."
+
+    async def fake_download(url, path):
+        with open(path, "wb") as handle:
+            handle.write(b"\xff\xd8\xff\xd9")
+        return True
+
+    async def fake_see_infer(image_path, prompt=None, model_override=None):
+        captured["prompt"] = prompt or ""
+        return SimpleNamespace(
+            content="\n".join(
+                [
+                    "Header line one.",
+                    "Header line two.",
+                    "Header line three.",
+                    "Header line four.",
+                    "Header line five.",
+                    body,
+                ]
+            ),
+            error=None,
+        )
+
+    monkeypatch.setattr(modality_mod, "collect_image_urls_from_message", lambda _msg: ["https://example.com/x.jpg"])
+    monkeypatch.setattr(file_utils, "download_robust_image", fake_download)
+    monkeypatch.setattr(router_mod, "see_infer", fake_see_infer)
+
+    router = _make_router()
+    router.config = {
+        "VL_NOTES_TIMEOUT_S": 5.0,
+        "VL_NOTES_MAX_CHARS": 2000,
+        "VL_STRIP_REASONING": True,
+    }
+    message = SimpleNamespace(reference=None)
+
+    notes, reason = await router._run_perception_notes(message, "this true nigga")
+
+    assert reason is None
+    assert "transcribe the main body text in full" in captured["prompt"]
+    assert "this true nigga" in captured["prompt"]
+    assert body in notes

@@ -63,9 +63,15 @@ def param_tier(model_id: str) -> int:
     tiers -- see module docstring for why.
     """
     billions = extract_param_billions(model_id)
+    leaf = (model_id or "").strip().lower().split("/")[-1].split(":", 1)[0]
+    small_variant = bool(_SMALL_HINT_RE.search(leaf))
     if billions is None:
-        leaf = (model_id or "").strip().lower().split("/")[-1].split(":", 1)[0]
-        return SMALLEST_TIER if _SMALL_HINT_RE.search(leaf) else UNKNOWN_TIER
+        return SMALLEST_TIER if small_variant else UNKNOWN_TIER
+    # A "nano"/"mini" variant stays small even when its slug also carries a
+    # size (e.g. nemotron-3-nano-omni-30b-a3b). Its OCR is too weak to lead a
+    # screenshot-reading ladder. [REH][IV]
+    if small_variant:
+        return SMALLEST_TIER
     for tier, threshold in enumerate(_TIER_THRESHOLDS_B):
         if billions >= threshold:
             return tier

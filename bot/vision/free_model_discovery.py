@@ -254,6 +254,11 @@ async def _write_cache_file(models: list[str]) -> None:
         logger.warning("vision.discovery.cache_write_failed error=%s", exc)
 
 
+def _rank_cached_models(models: list[str]) -> list[str]:
+    """Apply current size ranking to a cache written by an older release. [REH][PA]"""
+    return sorted(models, key=param_tier)
+
+
 def get_cached_free_vision_models() -> list[str]:
     """Sync, non-blocking read of the discovered ladder (memory then disk)."""
     global _memory_cache
@@ -261,11 +266,11 @@ def get_cached_free_vision_models() -> list[str]:
     if not is_enabled():
         return []
     if _memory_cache is not None:
-        return list(_memory_cache[0])
+        return _rank_cached_models(_memory_cache[0])
     models, fetched_at = _read_cache_file()
     if models:
         _memory_cache = (models, fetched_at)
-    return list(models)
+    return _rank_cached_models(models)
 
 
 def cache_is_fresh() -> bool:

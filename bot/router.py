@@ -8585,8 +8585,9 @@ class Router:
                     self.logger.debug(f"temp cleanup failed: {exc}")
                 return None, "download_exception"
 
-            # Run VL adapter to get raw notes
-            prompt = (text_instruction or "").strip() or "Analyze this image briefly and provide concise notes."
+            # Run VL adapter to get raw notes. The caption alone is not an
+            # instruction to read text; lead with a transcription request. [REH]
+            prompt = self._perception_vl_prompt(text_instruction)
             try:
                 # Prevent long hangs: cap VL notes time budget with a small timeout [REH][PA]
                 try:
@@ -8613,9 +8614,14 @@ class Router:
                 try:
                     notes_max = int(self.config.get("VL_NOTES_MAX_CHARS", 600))
                 except Exception:  # noqa: BLE001
-                    notes_max = 600
+                    notes_max = 1600
                 strip_reason = bool(self.config.get("VL_STRIP_REASONING", True))
-                notes = sanitize_vl_reply_text(raw_text, max_chars=notes_max, strip_reasoning=strip_reason)
+                notes = sanitize_vl_reply_text(
+                    raw_text,
+                    max_chars=notes_max,
+                    strip_reasoning=strip_reason,
+                    keep_all_lines=True,
+                )
                 return (notes or ""), None
             except TimeoutError:
                 # Provider too slow for perception notes; fall back gracefully
@@ -9298,15 +9304,36 @@ class Router:
         return BotAction(content="I can't process that type of file attachment.")
 
     @staticmethod
-    def _vl_prompt_with_caption(vl_prompt: str, user_caption: str, intent: str) -> str:
+    def _vl_prompt_with_caption(vl_prompt: str, user_caption: str, intent: str = "") -> str:
         """Append the user's text to the VL prompt so the vision step sees it [REH].
 
-        Tweet intent keeps the pure visual-facts prompt, so tweet captions stay separate.
+        The caption must reach the VL step for every intent, including tweets:
+        a tweet screenshot caption is often the request to read the post text.
         """
         question = (user_caption or "").strip()
-        if not question or (intent or "").lower().startswith("tweet"):
+        if not question:
             return vl_prompt
         return f"{vl_prompt}\n\nThe user asked about this image: {question}\nAddress that question directly, and transcribe any text the question refers to."
+
+    @staticmethod
+    def _perception_vl_prompt(user_caption: str) -> str:
+        """Build the silent-perception VL prompt, leading with text transcription.
+
+        The backend loads the full VL prompt file as the system prompt. This user
+        prompt must not replace it with the bare Discord caption, or the model
+        only reads the visible header and skips the tweet/post body. [REH][IV]
+        """
+        caption = (user_caption or "").strip()
+        lines = [
+            "PERCEPTION MODE - TEXT FIRST.",
+            "Quote verbatim every piece of legible text in the image, in reading order.",
+            "For screenshots, tweets, posts, articles, or memes, transcribe the main body text in full.",
+            "Put this transcription at the very top, before any description.",
+            "Do not summarize, shorten, or skip the body text.",
+        ]
+        if caption:
+            lines.append(f"The user's message: {caption}")
+        return "\n".join(lines)
 
     async def _unified_vl_to_text_pipeline(self, image_paths: list[str], user_caption: str = "", intent: str = "Thoughts?") -> BotAction:
         """Unified 1-hop VL → Text pipeline that enforces "1 in ➜ 1 out" rule.

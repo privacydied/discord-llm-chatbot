@@ -272,7 +272,7 @@
 | `VL_DEBUG_FLOW` | `0` | Configuration for vl debug flow. |
 | `VL_MAX_IMAGES` | `4` | Configuration for vl max images. |
 | `VL_MODEL` | `moonshotai/kimi-vl-a3b-thinking:free` | Configuration for vl model. |
-| `VL_NOTES_MAX_CHARS` | `—` | Configuration for vl notes max chars. |
+| `VL_NOTES_MAX_CHARS` | `1600` | Max chars of VL output injected as perception notes; must fit a full screenshot transcription. |
 | `VL_PROMPT_FILE` | `—` | Configuration for vl prompt file. |
 | `VL_PROMPT_PATH` | `—` | Path to vl prompt. |
 | `VL_REPLY_MAX_CHARS` | `—` | Configuration for vl reply max chars. |

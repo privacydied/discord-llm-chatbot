@@ -118,7 +118,12 @@ def has_reasoning_content(text: str) -> bool:
     return any(indicator in text_lower for indicator in rule_indicators)
 
 
-def sanitize_vl_reply_text(text: str, max_chars: int | None = None, strip_reasoning: bool | None = None) -> str:
+def sanitize_vl_reply_text(
+    text: str,
+    max_chars: int | None = None,
+    strip_reasoning: bool | None = None,
+    keep_all_lines: bool = False,
+) -> str:
     """Sanitize VL text for reply-image flow to a concise, natural message.
     - Optionally strip chain-of-thought / planning text (default: on)
     - Keep first 3–5 descriptive lines (bullets or sentences)
@@ -128,6 +133,7 @@ def sanitize_vl_reply_text(text: str, max_chars: int | None = None, strip_reason
         text: Raw VL model output
         max_chars: Character cap for final output (default 420 if unset)
         strip_reasoning: Whether to remove reasoning/plan text (default True if unset)
+        keep_all_lines: Keep all content lines instead of only the first few.
 
     Returns:
         Clean, concise text suitable for inline Discord replies.
@@ -192,7 +198,7 @@ def sanitize_vl_reply_text(text: str, max_chars: int | None = None, strip_reason
 
     # Prefer descriptive bullets/sentences: keep first up to 5 lines that look like content
     lines = [ln.strip() for ln in cleaned.splitlines() if ln.strip()]
-    if lines:
+    if lines and not keep_all_lines:
 
         def _is_content_line(s: str) -> bool:
             if not s:
