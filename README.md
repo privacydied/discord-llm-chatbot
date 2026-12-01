@@ -386,7 +386,7 @@ Minimal permissions: Send Messages, Embed Links, Attach Files, Read Message Hist
 ### 2) Clone & create env
 
 ```bash
-git clone https://github.com/privacydied/discord-llm-chatbot.git 
+git clone https://github.com/felledsequoia/discord-llm-chatbot.git
 cd discord-llm-chatbot
 cp .env.example .env
 ```
