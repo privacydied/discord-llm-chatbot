@@ -54,6 +54,26 @@
 
 ---
 
+## 📸 Example
+
+![Ronin answering a question in Discord](example.jpg)
+
+*Ronin — this bot running under the Ronin persona — replying to a question in a Discord server.*
+
+---
+
+## 🤖 Add Ronin to your server
+
+A hosted instance of this bot runs under the persona **Ronin**. If you only want to try it, add it to a server you own:
+
+[Invite Ronin to your server](https://discord.com/api/oauth2/authorize?client_id=1392310898311303259&scope=bot%20applications.commands&permissions=274878295104)
+
+The invite asks for the permissions listed in [Quickstart step 1](#1-create-the-bot-in-discord): Send Messages, Embed Links, Attach Files, and Read Message History. Mention `@ronin` in a message to chat with it, or use the `!` commands in [Usage](#-usage).
+
+To run your own instance with your own token and persona, follow the [Quickstart](#-5-minute-quickstart).
+
+---
+
 ## 🧭 Architecture (high-level)
 
 ```mermaid
@@ -348,6 +368,8 @@ Commands autoload in `LLMBot.setup_hook()` via `bot.commands.__init__:setup_comm
 ## 🚀 5-Minute Quickstart
 
 ### 1) Create the bot in Discord
+
+**Just want to try it?** [Add the hosted Ronin instance](#-add-ronin-to-your-server) instead of making your own bot.
 
 * In **Developer Portal**: create an app → add **Bot**.
 * Enable **Message Content Intent** (and others if you use them).
