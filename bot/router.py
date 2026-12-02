@@ -43,7 +43,7 @@ from .command_parser import COMMAND_MAP, parse_command
 from .document_ingest import ingest_document_attachment, ingest_document_from_url
 from .enhanced_retry import ProviderConfig, get_retry_manager
 from .evidence import EvidenceBundle
-from .exceptions import APIError, DispatchEmptyError, VisionDownloadError
+from .exceptions import APIError, DispatchEmptyError, NoAudioStreamError, VisionDownloadError
 from .embed_fix.sites import is_embed_fix_post
 from .hear import hear_infer, hear_infer_from_url
 from .http_client import RequestConfig, get_http_client
@@ -7785,6 +7785,25 @@ class Router:
             # No transcription - fall through silently
             self.logger.warning(f"video.url.empty url={url[:80]}")
             return ""
+
+        except NoAudioStreamError as e:
+            # A silent video is an expected outcome, not a failure. Keep the
+            # visual context and avoid an ERROR line with a traceback. [REH]
+            self.logger.info(
+                "video.url.no_audio",
+                extra={
+                    "subsys": "stt",
+                    "event": "video.url.no_audio",
+                    "detail": {"url": url[:200]},
+                },
+            )
+            notes = await self._silent_video_still_notes(e, message) if message is not None else None
+            if notes:
+                return (
+                    f"[SILENT VIDEO: {classified.filename or 'video'}]\n{notes}\n"
+                    "The video has no audio track. Respond using the visual context above."
+                )
+            return "🔇 This video has no audio track, so there's nothing for me to transcribe."
 
         except Exception as e:
             self.logger.error(f"video.url.exception url={url[:80]} error={e}", exc_info=True)

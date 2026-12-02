@@ -1,15 +1,18 @@
 """Abstract interface for embedding models with pluggable implementations."""
 
+from __future__ import annotations
+
 import asyncio
 import os
 from abc import ABC, abstractmethod
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any
-
-import numpy as np
+from typing import TYPE_CHECKING, Any
 
 from bot.utils.logging import get_logger
+
+if TYPE_CHECKING:
+    import numpy as np
 
 logger = get_logger(__name__)
 
@@ -58,6 +61,10 @@ class EmbeddingInterface(ABC):
         """Apply L2 normalization to embeddings."""
         if not self.normalize:
             return embeddings
+
+        # numpy is loaded only when an embedding is actually computed. It used
+        # to be imported at module load, which added ~1 s to every bot start.
+        import numpy as np
 
         norms = np.linalg.norm(embeddings, axis=1, keepdims=True)
         # Avoid division by zero
@@ -409,6 +416,8 @@ class OpenAIEmbedding(EmbeddingInterface):
 
         try:
             response = await self.client.embeddings.create(model=self.model_name, input=texts)
+
+            import numpy as np
 
             embeddings = np.array([item.embedding for item in response.data])
 

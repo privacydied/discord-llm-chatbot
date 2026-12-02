@@ -27,6 +27,10 @@ THREAD_CASE = "thread"
 REPLY_CASE = "reply"
 LONE_CASE = "lone"
 
+# One message can be an ancestor several times in one build (anchor walk and
+# chain walk). Sharing a per-build cache avoids duplicate Discord HTTP calls.
+_FetchCache = dict[int, "discord.Message | None"]
+
 
 @dataclass
 class PackagedItem:
@@ -83,17 +87,28 @@ def classify_message_case(message: discord.Message) -> str:
         return LONE_CASE
 
 
-async def _fetch_message_safely(channel: discord.abc.Messageable, mid: int, timeout_s: float) -> discord.Message | None:
+async def _fetch_message_safely(
+    channel: discord.abc.Messageable,
+    mid: int,
+    timeout_s: float,
+    cache: _FetchCache | None = None,
+) -> discord.Message | None:
+    if cache is not None and mid in cache:
+        return cache[mid]
     try:
-        return await asyncio.wait_for(channel.fetch_message(mid), timeout=timeout_s)
+        found = await asyncio.wait_for(channel.fetch_message(mid), timeout=timeout_s)
     except (asyncio.TimeoutError, discord.NotFound, discord.Forbidden, discord.HTTPException):
-        return None
+        found = None
+    if cache is not None:
+        cache[mid] = found
+    return found
 
 
 async def resolve_anchor(
     message: discord.Message,
     case: str,
     timeout_s: float,
+    cache: _FetchCache | None = None,
 ) -> discord.Message | None:
     if case == LONE_CASE:
         return None
@@ -122,7 +137,7 @@ async def resolve_anchor(
         if parent is None:
             ref_id = getattr(ref, "message_id", None)
             if ref_id:
-                parent = await _fetch_message_safely(message.channel, ref_id, timeout_s)
+                parent = await _fetch_message_safely(message.channel, ref_id, timeout_s, cache)
         if parent is None:
             # No resolvable parent; fail gracefully
             return None
@@ -136,7 +151,7 @@ async def resolve_anchor(
             if rid is None or rid in seen:
                 break
             seen.add(rid)
-            p2 = await _fetch_message_safely(message.channel, rid, timeout_s)
+            p2 = await _fetch_message_safely(message.channel, rid, timeout_s, cache)
             if not p2:
                 break
             cur = p2
@@ -296,6 +311,7 @@ async def _reply_parent_of(
     msg: discord.Message,
     channel: discord.abc.Messageable,
     timeout_s: float,
+    cache: _FetchCache | None = None,
 ) -> discord.Message | None:
     """Resolve the message `msg` is replying to, or None if there is none."""
     ref = getattr(msg, "reference", None)
@@ -308,7 +324,7 @@ async def _reply_parent_of(
     rid = getattr(ref, "message_id", None)
     if rid is None:
         return None
-    return await _fetch_message_safely(channel, rid, timeout_s)
+    return await _fetch_message_safely(channel, rid, timeout_s, cache)
 
 
 def _admit_to_chain(
@@ -340,6 +356,7 @@ async def _walk_reply_chain(
     max_chars: int,
     max_age_min: int,
     timeout_s: float,
+    cache: _FetchCache | None = None,
 ) -> tuple[list[discord.Message], set[int | None], bool]:
     """Walk `reference` links from the trigger toward the root, newest first.
 
@@ -356,7 +373,7 @@ async def _walk_reply_chain(
 
     try:
         while True:
-            parent = await _reply_parent_of(cur, message.channel, timeout_s)
+            parent = await _reply_parent_of(cur, message.channel, timeout_s, cache)
             if parent is None or getattr(parent, "id", None) in seen:
                 break  # end of chain, unresolvable, or a reference cycle
             if not _admit_to_chain(parent, anchor_id=anchor_id, bot_user_id=bot_user_id, max_age_min=max_age_min, now=now):
@@ -384,6 +401,7 @@ async def _collect_reply_chain(
     max_chars: int,
     max_age_min: int,
     timeout_s: float,
+    cache: _FetchCache | None = None,
 ) -> tuple[list[discord.Message], bool]:
     """Collect a bounded tail of the reply chain nearest to the triggering message.
 
@@ -401,6 +419,7 @@ async def _collect_reply_chain(
         max_chars=max_chars,
         max_age_min=max_age_min,
         timeout_s=timeout_s,
+        cache=cache,
     )
 
     # The root anchors the conversation: keep it even if the walk stopped short.
@@ -501,10 +520,13 @@ async def maybe_build_mention_context(
 
     t0 = time.perf_counter()
     case = classify_message_case(message)
+    # Anchor resolution and context collection walk the same reply ancestors.
+    # Share their fetches so each ancestor costs one Discord HTTP call.
+    fetch_cache: _FetchCache = {}
 
     # Anchor resolution
     try:
-        anchor = await resolve_anchor(message, case, timeout_s)
+        anchor = await resolve_anchor(message, case, timeout_s, fetch_cache)
     except (asyncio.TimeoutError, asyncio.CancelledError, discord.NotFound, discord.Forbidden, discord.HTTPException, AttributeError, TypeError) as e:
         with contextlib.suppress(Exception):
             logger.info(
@@ -548,6 +570,7 @@ async def maybe_build_mention_context(
                 max_chars=max_chars,
                 max_age_min=max_age_min,
                 timeout_s=timeout_s,
+                cache=fetch_cache,
             )
     except TimeoutError:
         with contextlib.suppress(Exception):

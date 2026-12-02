@@ -102,9 +102,19 @@ _env_loaded_values_by_path: dict[Path, dict[str, str]] = {}
 
 
 def _read_dotenv_values(path: Path) -> dict[str, str]:
-    """Read dotenv key/value pairs without mutating process env."""
+    """Read dotenv key/value pairs without mutating process env.
+
+    Interpolation makes python-dotenv scan the whole process environment for
+    every value. Most env files have no ``${...}`` references, so parse raw
+    values first and only pay for interpolation when the file needs it. [PA]
+    """
     try:
-        return {str(key): str(value) for key, value in dotenv_values(path).items() if key and value is not None}
+        raw = dotenv_values(path, interpolate=False)
+        values = {str(key): str(value) for key, value in raw.items() if key and value is not None}
+        if any("${" in value for value in values.values()):
+            interpolated = dotenv_values(path)
+            values = {str(key): str(value) for key, value in interpolated.items() if key and value is not None}
+        return values
     except (OSError, ValueError, TypeError):
         return {}
 

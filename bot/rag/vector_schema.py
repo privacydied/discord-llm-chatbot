@@ -1,13 +1,16 @@
 """Vector document schema and configuration for RAG system."""
 
+from __future__ import annotations
+
 import hashlib
 import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import numpy as np
+if TYPE_CHECKING:
+    import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +63,10 @@ class VectorDocument:
         # Create version hash from source content
         version_hash = hashlib.sha256(chunk_text.encode("utf-8")).hexdigest()
 
-        # Convert embedding to list
+        # Convert embedding to list. numpy is imported only when a vector is
+        # actually converted, not when this module is imported at bot startup.
+        import numpy as np
+
         embedding_list = embedding.tolist() if isinstance(embedding, np.ndarray) else embedding
 
         # Add standard metadata fields
@@ -116,6 +122,8 @@ class VectorDocument:
 
     def get_embedding_array(self) -> np.ndarray:
         """Get embedding as numpy array."""
+        import numpy as np
+
         return np.array(self.embedding, dtype=np.float32)
 
 

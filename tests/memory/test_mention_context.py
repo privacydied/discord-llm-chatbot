@@ -233,6 +233,51 @@ async def test_reply_case_linear() -> None:
     assert [it.text_plain for it in block.items] == ["root", "r1", "r2", "r3"]
 
 
+class CountingChannel(FakeChannel):
+    """Records fetch_message calls so duplicate ancestor lookups are visible."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.fetch_ids: list[int] = []
+
+    async def fetch_message(self, mid: int):
+        self.fetch_ids.append(mid)
+        return await super().fetch_message(mid)
+
+
+@pytest.mark.asyncio
+async def test_reply_case_ancestors_fetched_once() -> None:
+    """Anchor resolution and chain collection must share ancestor fetches [PA]."""
+    now = _now()
+    bot = FakeBot(999)
+    a = FakeAuthor(1, "alice")
+    guild = FakeGuild(10, [a])
+
+    items: list[FakeMessage] = []
+    ch = CountingChannel(1010, items)
+    root = FakeMessage(501, a, "root", now - timedelta(minutes=5), ch, guild)
+    chain = [root]
+    for i in range(1, 5):
+        chain.append(
+            FakeMessage(
+                501 + i,
+                a,
+                f"r{i}",
+                now - timedelta(minutes=5 - i),
+                ch,
+                guild,
+                reference=SimpleNamespace(message_id=chain[-1].id),
+            )
+        )
+    items.extend(chain)
+    trigger = chain[-1]
+    trigger.mentions = [SimpleNamespace(id=bot.user.id)]
+
+    _joined, block = await maybe_build_mention_context(bot, trigger, {"MEM_FETCH_TIMEOUT_S": 2})
+    assert [it.text_plain for it in block.items] == ["root", "r1", "r2", "r3", "r4"]
+    assert len(ch.fetch_ids) == 4, f"ancestors fetched more than once: {ch.fetch_ids}"
+
+
 @pytest.mark.asyncio
 async def test_reply_case_forked_only_chain_included() -> None:
     now = _now()
