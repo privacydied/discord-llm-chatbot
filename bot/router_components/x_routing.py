@@ -1278,8 +1278,13 @@ def build_syndication_oembed_key() -> str:
 
 
 def build_syndication_oembed_host() -> str:
-    """Return canonical host used for oEmbed fallback requests."""
-    return "publish.twitter.com"
+    """Return canonical host used for oEmbed fallback requests.
+
+    ``publish.twitter.com`` no longer accepts direct connections from this
+    host; it 301-redirects to ``publish.x.com`` after a long TCP timeout. Use
+    the final host so the fallback works without a dead first hop. [REH]
+    """
+    return "publish.x.com"
 
 
 def build_syndication_cdn_host() -> str:

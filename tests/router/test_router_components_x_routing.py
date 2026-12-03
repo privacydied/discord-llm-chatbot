@@ -3157,7 +3157,7 @@ def test_build_syndication_oembed_key_constant() -> None:
 
 
 def test_build_syndication_oembed_host_constant() -> None:
-    assert build_syndication_oembed_host() == "publish.twitter.com"
+    assert build_syndication_oembed_host() == "publish.x.com"
 
 
 def test_build_syndication_oembed_fallback_params_ordered_variants() -> None:
@@ -3249,18 +3249,18 @@ def test_build_syndication_oembed_fallback_item_shape() -> None:
 
 def test_build_syndication_oembed_fallback_plan_shape() -> None:
     url, variants = build_syndication_oembed_fallback_plan("2022790791047823773")
-    assert url == "https://publish.twitter.com/oembed"
+    assert url == "https://publish.x.com/oembed"
     assert variants == build_syndication_oembed_fallback_params("2022790791047823773")
 
 
 def test_build_syndication_oembed_fallback_plan_components_shape() -> None:
     url, variants = build_syndication_oembed_fallback_plan_components("2022790791047823773")
-    assert url == "https://publish.twitter.com/oembed"
+    assert url == "https://publish.x.com/oembed"
     assert variants == build_syndication_oembed_fallback_params("2022790791047823773")
 
 
 def test_build_syndication_oembed_fallback_plan_tuple_passthrough() -> None:
-    url = "https://publish.twitter.com/oembed"
+    url = "https://publish.x.com/oembed"
     variants = [("oembed", {"url": "u"})]
     assert build_syndication_oembed_fallback_plan_tuple(url, variants) == (
         url,
@@ -3269,7 +3269,7 @@ def test_build_syndication_oembed_fallback_plan_tuple_passthrough() -> None:
 
 
 def test_build_syndication_oembed_url_constant() -> None:
-    assert build_syndication_oembed_url() == "https://publish.twitter.com/oembed"
+    assert build_syndication_oembed_url() == "https://publish.x.com/oembed"
 
 
 def test_build_syndication_oembed_endpoint_url_composes_host_and_key() -> None:
