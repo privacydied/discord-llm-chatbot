@@ -212,6 +212,11 @@ X_STT_RTF_DEFAULT = 1.6
 # MULTIMODAL_MAX_CONCURRENCY config key. [PA][REH][CMV]
 MULTIMODAL_MAX_CONCURRENCY_DEFAULT = 4
 
+# A transient syndication outage must not cost a 3.5 s timeout plus four HTTP
+# retries on every X post. Cooldown is short so recovery is quick. [PA][REH]
+SYNDICATION_ERROR_COOLDOWN_S = 30.0
+SYNDICATION_ERROR_COOLDOWN_MAX = 512
+
 # Extraction-only modalities do not benefit from the model-provider fallback ladder;
 # hoisted to a module constant so both serial and parallel paths share it. [CA][CMV]
 _EXTRACTION_ONLY_MODALITIES = (
@@ -498,6 +503,7 @@ class Router:
         # Tweet syndication cache and locks [CA][PA]
         self._syn_cache: dict[str, dict[str, Any]] = {}
         self._syn_locks: dict[str, asyncio.Lock] = {}
+        self._syn_error_until: dict[str, float] = {}
         runtime_compat: RouterRuntimeCompat = load_router_runtime_compat(self.config)
         self._runtime_compat = runtime_compat
         self._syn_ttl_s = runtime_compat.syn_ttl_s
@@ -1194,6 +1200,21 @@ class Router:
                 self._x_api_client = None
         return self._x_api_client
 
+    def _syndication_in_error_cooldown(self, tweet_id: str, now: float) -> bool:
+        """Whether a recent syndication error still suppresses retries. [PA]"""
+        until = self._syn_error_until.get(tweet_id, 0.0)
+        if until <= now:
+            if until:
+                self._syn_error_until.pop(tweet_id, None)
+            return False
+        return True
+
+    def _note_syndication_error(self, tweet_id: str, now: float) -> None:
+        """Remember a transient syndication error for a short cooldown. [REH]"""
+        self._syn_error_until[tweet_id] = now + SYNDICATION_ERROR_COOLDOWN_S
+        if len(self._syn_error_until) > SYNDICATION_ERROR_COOLDOWN_MAX:
+            self._syn_error_until.clear()
+
     async def _get_tweet_via_syndication(self, tweet_id: str) -> dict[str, Any] | None:
         """Fetch tweet via X/Twitter syndication CDN with TTL cache and per-ID concurrency.
         Endpoint shape: https://cdn.syndication.twimg.com/widgets/tweet?id={id}
@@ -1201,8 +1222,11 @@ class Router:
         """
         if not tweet_id:
             return None
-        # Check cache
         now = time.time()
+        if self._syndication_in_error_cooldown(tweet_id, now):
+            self._metric_inc("x.syndication.error_cooldown_hit", None)
+            return None
+        # Check cache
         cached = self._syn_cache.get(tweet_id)
         if cached:
             hit_kind = classify_syndication_cache_hit(now, self._syn_ttl_s, cached)
@@ -1311,6 +1335,7 @@ class Router:
                             error=str(e),
                         ),
                     )
+                    self._note_syndication_error(tweet_id, time.time())
                     self._metric_inc("x.syndication.error", None)
                     return None
 

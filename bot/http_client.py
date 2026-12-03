@@ -300,6 +300,15 @@ class SharedHttpClient:
                 circuit_breaker.record_failure()
                 self.metrics.requests_failed += 1
 
+                # The breaker can open during this request when earlier
+                # failures already pushed the count to the threshold. Do not
+                # sleep through backoff and burn more attempts on a host that
+                # is known down. [PA][REH]
+                if not circuit_breaker.can_request():
+                    self.metrics.circuit_breaker_trips += 1
+                    logger.warning(f"🛑 Aborting retries for {host}: circuit breaker OPEN")
+                    break
+
                 # Special-case: if HTTP/2 is enabled but the optional 'h2' package is missing,
                 # transparently recreate the client with HTTP/1.1 and retry immediately. [REH]
                 msg = str(e)
