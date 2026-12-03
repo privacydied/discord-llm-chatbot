@@ -652,6 +652,7 @@ def _build_config(env_getter: Callable[[str, str | None], str | None]) -> dict[s
         "X_API_REQUIRE_API_FOR_TWITTER": _parse_bool_str(_clean_env_value(env_getter("X_API_REQUIRE_API_FOR_TWITTER", None)), False),
         "X_API_ALLOW_FALLBACK_ON_5XX": _parse_bool_str(_clean_env_value(env_getter("X_API_ALLOW_FALLBACK_ON_5XX", None)), True),
         "X_SYNDICATION_ENABLED": _parse_bool_str(_clean_env_value(env_getter("X_SYNDICATION_ENABLED", None)), True),
+        "X_SKIP_GENERIC_ON_SYNDICATION_MISS": _parse_bool_str(_clean_env_value(env_getter("X_SKIP_GENERIC_ON_SYNDICATION_MISS", None)), True),
         "X_TWITTER_STT_PROBE_FIRST": _parse_bool_str(_clean_env_value(env_getter("X_TWITTER_STT_PROBE_FIRST", None)), True),
         "X_API_ROUTE_PHOTOS_TO_VL": _parse_bool_str(_clean_env_value(env_getter("X_API_ROUTE_PHOTOS_TO_VL", None)), True),
         "X_API_TIMEOUT_MS": _safe_int(env_getter("X_API_TIMEOUT_MS", None), "8000", "X_API_TIMEOUT_MS"),

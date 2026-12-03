@@ -1200,6 +1200,15 @@ class Router:
                 self._x_api_client = None
         return self._x_api_client
 
+    def _skip_x_generic_fallback(self, tweet_id: str | None, syn: Any, x_client: Any) -> bool:
+        """Skip slow generic scraping when both X fast paths are unavailable. [PA]"""
+        return bool(
+            tweet_id
+            and syn is None
+            and x_client is None
+            and self.config.get("X_SKIP_GENERIC_ON_SYNDICATION_MISS", True)
+        )
+
     def _syndication_in_error_cooldown(self, tweet_id: str, now: float) -> bool:
         """Whether a recent syndication error still suppresses retries. [PA]"""
         until = self._syn_error_until.get(tweet_id, 0.0)
@@ -6962,6 +6971,7 @@ class Router:
                 tweet_id = XApiClient.extract_tweet_id(str(url))
                 x_client = await self._get_x_api_client()
                 api_data = None
+                syn = None
 
                 # Syndication-first: must confirm video content before STT is attempted [IV][REH]
                 # Removed STT probe-first path - it was unreliable and ran STT on image-only tweets
@@ -7494,6 +7504,26 @@ class Router:
                 elif require_api:
                     return "⚠️ X posts require API access and cannot be scraped. Configure X_API_BEARER_TOKEN to enable."
                     # else fall through to generic handling
+
+                # No syndication text and no API token: generic scraping of x.com
+                # hits the JS/auth wall and has burned 25s + 30s of timeouts on
+                # every post. Fail fast unless the operator opts back in. [PA][REH]
+                if self._skip_x_generic_fallback(tweet_id, syn, x_client):
+                    with suppress(Exception):
+                        self.logger.info(
+                            "x.generic_fallback.skipped",
+                            extra={
+                                "subsys": "x",
+                                "event": "x.generic_fallback.skipped",
+                                "detail": {"tweet_id": tweet_id, "url": url[:200]},
+                            },
+                        )
+                    self._metric_inc("x.generic_fallback.skipped", None)
+                    return (
+                        "⚠️ I couldn't access this X post. The syndication feed has no "
+                        "text and no API token is configured. Paste the post text or "
+                        "use a public link to continue."
+                    )
 
             # Use existing URL processing logic - process_url returns a dict
             url_result, _ = await _bounded(process_url(url), url_process_timeout, "url.process", {"url": url})
